@@ -720,7 +720,7 @@ function botDrive(s, v, dt) {
   const flipped = v.upright < 0.4;
   if ((D.t > 50 && v.speed < 3) || (flipped && D.t > 3 && v.speed < 1.5) || s.carry) { s.botInp = null; if (v.speed < 4) { startExit(s); s.drive = null; } return; }
   if (D.repath <= 0 || !D.path || D.pi >= D.path.length) {
-    D.repath = 3; const og = objectiveGoal(s); let goal = og ? og.p : null;
+    D.repath = 4; const og = objectiveGoal(s); let goal = og ? og.p : null;
     if (!goal) { let fd = 1e9; for (const t of G.men) { if (!t.alive || t.team === s.team) continue; const d = t.pos.distanceTo(v.pos); if (d < fd) { fd = d; goal = t.pos.clone(); } } }
     if (!goal) goal = world.randomOpen(-world.half + 8, world.half - 8, -world.half + 8, world.half - 8);
     const vp = v.pos; D.path = world.path(vp.x, vp.z, goal.x, goal.z); D.pi = 0; D.goal = goal;
@@ -929,7 +929,7 @@ function botThink(s, dt) {
     s.target = best;
     const og = objectiveGoal(s); s.objMove = !!og && (!!s.carry || !!og.urgent || s.role !== 'defend');
     if ((!best || s.objMove) && (!s.path || s.pi >= s.path.length || s.repath <= 0)) {
-      s.repath = og ? 1.6 + Math.random() : 6 + Math.random() * 4;
+      s.repath = og ? (og.urgent ? 2.2 : 3.5) + Math.random() : 6 + Math.random() * 4;
       let goal = og ? og.p : null;
       // between objectives, wander over to a big gun on the floor
       if (!goal && !WEAPONS[s.gun.id].power && Math.random() < 0.5) { for (const pk of G.pickups) if (pk.live && pk.rack && pk.p.distanceTo(s.pos) < 20) { goal = pk.p.clone(); break; } }
@@ -1708,6 +1708,9 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; tick(dt, now / 1000);
 }
+// one broken system must never freeze the controls: catch it, keep playing, and show what broke
+const ERRS = new Map();
+function safe(name, fn) { try { fn(); } catch (e) { if (!ERRS.has(name)) { ERRS.set(name, e); console.error(name, e); const el = $('errline'); if (el) { el.textContent = `Glitch in ${name}: ${e && e.message} (game kept running)`; el.classList.remove('hidden'); } } } }
 function tick(dt, t) {
   world.update(dt, t); passes.grade.uniforms.uTime.value = t;
   if (mode === 'cu') { vm.group.visible = false; renderFrame(dt); return; }
@@ -1719,22 +1722,22 @@ function tick(dt, t) {
   }
   if (mode === 'play' && G && !G.over) {
     G.time -= dt; G.elapsed += dt; if (G.time <= 0) endMatch();
-    for (const s of G.men) {
+    for (const s of G.men) safe(s.isPlayer ? 'player' : 'bots', () => {
       s.lastHurt += dt; s.lastFired += dt; if (s.cool > 0) s.cool -= dt; if (s.meleeCool > 0) s.meleeCool -= dt; if (s.protect > 0) s.protect -= dt;
       if (s.reload > 0 && (s.reload -= dt) <= 0) { s.reload = 0; refill(s); }
       if (s.alive) { if (s.lastHurt > 5 && s.hp < s.def.hp) s.hp = Math.min(s.def.hp, s.hp + 22 * dt); if (s.anim) updateAnim(s, dt); else if (s.inVehicle) { const sw = s.inVehicle.v.seatWorld(s.inVehicle.seat); s.pos.set(sw.x, sw.y - 0.35, sw.z); if (!s.isPlayer) botVehicle(s, dt); } else if (s.down) updateDown(s, dt); else if (!s.isPlayer) { if (!botVehicle(s, dt)) botThink(s, dt); } }
       else { updateDying(s, dt); if ((s.respawn -= dt) <= 0) { if (s.m.rag) { for (const p of s.m.rag.parts) p.o.visible = true; endRagdoll(s.m); } s.spawn(); } }
-    }
-    updatePlayer(dt);
-    updateVehicles(dt); botRideAlong(dt); updateCritter(dt);
-    stepPhysics(dt);
-    postPhysicsVehicles(dt);
-    updateProj(dt); updateObjectives(dt, t); updatePickups(dt, t);
+    });
+    safe('controls', () => updatePlayer(dt));
+    safe('vehicles', () => { updateVehicles(dt); botRideAlong(dt); }); safe('house', () => updateCritter(dt));
+    safe('physics', () => stepPhysics(dt));
+    safe('vehicles', () => postPhysicsVehicles(dt));
+    safe('projectiles', () => updateProj(dt)); safe('objectives', () => updateObjectives(dt, t)); safe('pickups', () => updatePickups(dt, t));
   }
   if (G) {
     for (const s of G.men) { poseMan(s); placeMarker(s); }
     if (mode === 'play' || mode === 'paused' || mode === 'over') updateCamera(mode === 'play' ? dt : 0.0001);
-    if (mode === 'play') { hudUpdate(dt); if ((G.miniT = (G.miniT || 0) + dt) > 0.066) { G.miniT = 0; drawMini(); } }
+    if (mode === 'play') { safe('hud', () => hudUpdate(dt)); if ((G.miniT = (G.miniT || 0) + dt) > 0.066) { G.miniT = 0; drawMini(); } }
   }
   if (G) { aimShadow(G.player.pos, 34); const hp = G.player.alive ? G.player.hp / G.player.def.hp : 1; passes.grade.uniforms.uHurt.value += ((hp < 0.35 ? (0.35 - hp) * 2.2 : 0) - passes.grade.uniforms.uHurt.value) * Math.min(1, dt * 5); }
   updateFX(dt); updateLeaks(dt); dynRes(dt);
