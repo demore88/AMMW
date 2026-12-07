@@ -1041,7 +1041,7 @@ addEventListener('keyup', (e) => { IN.keys[e.code] = false; if (mode === 'play' 
 canvas.addEventListener('mousedown', (e) => {
   AU.init(); setInput(false); if (mode !== 'play') return; try { window.focus(); } catch (er) {}
   if (!IN.locked && !IN.noLock) { try { const r = canvas.requestPointerLock?.(); if (r && r.catch) r.catch(() => { IN.noLock = true; }); } catch (er) { IN.noLock = true; } }
-  if (e.button === 0) { IN.fire = true; IN.click = true; } if (e.button === 2) IN.ads = !IN.adsToggle ? true : !IN.ads;
+  if (e.button === 0) { IN.fire = true; IN.click = true; IN.clickT = 0; } if (e.button === 2) IN.ads = !IN.adsToggle ? true : !IN.ads;
 });
 document.addEventListener('pointerlockerror', () => { IN.noLock = true; });
 addEventListener('mouseup', (e) => { if (e.button === 2) IN.ads = false; if (e.button === 0 && !isTouch) IN.fire = false; });
@@ -1075,8 +1075,8 @@ function updatePlayer(dt) {
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = -fz, rz = fx; // right = (-cos, sin)
   moveMan(p, fx * jy + rx * jx, fz * jy + rz * jx, dt);
   if (G.shootOnRelease) { G.shootOnRelease = false; p.cool = Math.min(p.cool, 0); fire(p, aimDir()); }
-  if (IN.click && !IN.fire && !G.nadeAim) { if (p.carry) melee(p); else fire(p, aimDir()); }
-  IN.click = false;
+  // a click waits up to a third of a second for the gun to be ready, so fast clicking never drops shots
+  if (IN.click && !IN.fire && !G.nadeAim) { IN.clickT = (IN.clickT || 0) + dt; if (p.carry) { melee(p); IN.click = false; } else if (p.cool <= 0 && p.reload <= 0) { fire(p, aimDir()); IN.click = false; } else if (IN.clickT > 0.33) IN.click = false; } else if (!IN.click) IN.clickT = 0;
   if (IN.fire && !G.nadeAim) { if (p.carry) { melee(p); IN.fire = isTouch ? IN.fire : false; } else fire(p, aimDir()); }
   drawNadeArc();
 }
