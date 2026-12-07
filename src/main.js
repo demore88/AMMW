@@ -1041,14 +1041,14 @@ addEventListener('keyup', (e) => { IN.keys[e.code] = false; if (mode === 'play' 
 canvas.addEventListener('mousedown', (e) => {
   AU.init(); setInput(false); if (mode !== 'play') return; try { window.focus(); } catch (er) {}
   if (!IN.locked && !IN.noLock) { try { const r = canvas.requestPointerLock?.(); if (r && r.catch) r.catch(() => { IN.noLock = true; }); } catch (er) { IN.noLock = true; } }
-  if (e.button === 0) IN.fire = true; if (e.button === 2) IN.ads = true; IN.drag = true;
+  if (e.button === 0) { IN.fire = true; IN.click = true; } if (e.button === 2) IN.ads = !IN.adsToggle ? true : !IN.ads;
 });
-document.addEventListener('pointerlockerror', () => { IN.noLock = true; if (mode === 'play') toast('Mouse capture blocked here: hold a mouse button and drag to look', 3); });
-addEventListener('mouseup', (e) => { if (e.button === 2) IN.ads = false; if (e.button === 0 && !isTouch) IN.fire = false; if (!e.buttons) IN.drag = false; });
+document.addEventListener('pointerlockerror', () => { IN.noLock = true; });
+addEventListener('mouseup', (e) => { if (e.button === 2) IN.ads = false; if (e.button === 0 && !isTouch) IN.fire = false; });
 addEventListener('wheel', (e) => { if (mode === 'play' && G && Math.abs(e.deltaY) > 20) press('swap', true); }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { const was = IN.locked; IN.locked = document.pointerLockElement === canvas; if (was && !IN.locked && mode === 'play' && !isTouch) pause(); });
-addEventListener('mousemove', (e) => { if (mode === 'play' && !isTouch && (IN.locked || (IN.drag && e.buttons))) { IN.lookDX += e.movementX * 0.6; IN.lookDY += e.movementY * 0.6; } });
+addEventListener('mousemove', (e) => { if (mode === 'play' && !isTouch && (IN.locked || e.target === canvas)) { IN.lookDX += e.movementX * 0.6; IN.lookDY += e.movementY * 0.6; } });
 
 // ------------------------------------------------------------ player update + camera
 const camState = { pos: new THREE.Vector3(), aim: new THREE.Vector3() };
@@ -1075,6 +1075,8 @@ function updatePlayer(dt) {
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = -fz, rz = fx; // right = (-cos, sin)
   moveMan(p, fx * jy + rx * jx, fz * jy + rz * jx, dt);
   if (G.shootOnRelease) { G.shootOnRelease = false; p.cool = Math.min(p.cool, 0); fire(p, aimDir()); }
+  if (IN.click && !IN.fire && !G.nadeAim) { if (p.carry) melee(p); else fire(p, aimDir()); }
+  IN.click = false;
   if (IN.fire && !G.nadeAim) { if (p.carry) { melee(p); IN.fire = isTouch ? IN.fire : false; } else fire(p, aimDir()); }
   drawNadeArc();
 }
@@ -1569,7 +1571,7 @@ function endMatch() {
 
 // ------------------------------------------------------------ screens and menus
 function showScreen(s) {
-  mode = s; if (s !== 'play' && s !== 'paused') { $('wps').innerHTML = ''; wpEls.length = 0; $('obj').innerHTML = ''; }
+  mode = s; document.body.classList.toggle('playing', s === 'play'); document.body.classList.toggle('pc', !isTouch); if (s !== 'play' && s !== 'paused') { $('wps').innerHTML = ''; wpEls.length = 0; $('obj').innerHTML = ''; }
   $('title').classList.toggle('hidden', s !== 'title'); $('credit').classList.toggle('hidden', s !== 'title');
   $('hud').classList.toggle('hidden', !(s === 'play' || s === 'paused'));
   $('touch').classList.toggle('hidden', !(s === 'play' && isTouch));
