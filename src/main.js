@@ -19,7 +19,13 @@ const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+// phones get thumb controls; a PC gets mouse and keyboard. Hybrids switch to whatever was used last.
+let isTouch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+function setInput(touch) {
+  if (touch === isTouch) return; isTouch = touch; document.body.classList.toggle('pc', !touch);
+  const t = document.getElementById('touch'); if (t) t.classList.toggle('hidden', !(touch && mode === 'play'));
+  if (touch && document.pointerLockElement) document.exitPointerLock();
+}
 
 // ------------------------------------------------------------ profile (stats, cosmetics, settings)
 const SAVE = 'plasticfront.v1';
@@ -637,7 +643,7 @@ function updateAnim(s, dt) {
 // what the driver's thumbs and aim do to the vehicle
 function vehicleInput(s, dt) {
   const { v, seat } = s.inVehicle; if (seat !== 0 || !v.alive) return null;
-  let jx = IN.jx, jy = IN.jy; if (IN.keys.KeyW) jy = 1; if (IN.keys.KeyS) jy = -1; if (IN.keys.KeyA) jx = -1; if (IN.keys.KeyD) jx = 1;
+  let jx = IN.jx, jy = IN.jy; if (IN.keys.KeyW || IN.keys.ArrowUp) jy = 1; if (IN.keys.KeyS || IN.keys.ArrowDown) jy = -1; if (IN.keys.KeyA || IN.keys.ArrowLeft) jx = -1; if (IN.keys.KeyD || IN.keys.ArrowRight) jx = 1;
   return { x: jx, y: jy, aimYaw: s.yaw, aimPitch: s.pitch };
 }
 function vehicleFire(s) {
@@ -1002,6 +1008,7 @@ function press(name, down) {
   if (name === 'view') { if (p.inVehicle) P.set.vview = P.set.vview === 'fp' ? 'tp' : 'fp'; else P.set.view = P.set.view === 'fp' ? 'tp' : 'fp'; save(); }
 }
 touchEl.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') { setInput(false); return; }
   AU.init(); e.preventDefault(); const x = e.clientX, y = e.clientY;
   const b = nearestBtn(x, y, x < innerWidth * 0.45 ? 1.05 : 1.35);
   let role;
@@ -1027,14 +1034,21 @@ function ptrUp(e) {
 }
 touchEl.addEventListener('pointerup', ptrUp); touchEl.addEventListener('pointercancel', ptrUp);
 // keyboard + mouse for testing on a computer
-addEventListener('keydown', (e) => { IN.keys[e.code] = true; if (mode !== 'play') return; if (e.code === 'Space') press('jump', true); if (e.code === 'KeyG' && !e.repeat) press('nade', true); if (e.code === 'KeyR') press('reload', true); if (e.code === 'KeyV') press('melee', true); if (e.code === 'KeyE' || e.code === 'KeyF') press('use', true); if ((e.code === 'KeyX' || e.code === 'Digit1' || e.code === 'Digit2') && !e.repeat) press('swap', true); if (e.code === 'ControlLeft' || e.code === 'KeyQ') press('crouch', true); if (e.code === 'KeyC') { P.set.view = P.set.view === 'fp' ? 'tp' : 'fp'; save(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
+addEventListener('keydown', (e) => { IN.keys[e.code] = true; if (mode !== 'play') return; if (/^(Key[WASDEGQRVXFCMP]|Space|Arrow|Digit[12]|Control|Shift)/.test(e.code)) { setInput(false); e.preventDefault(); } if (e.code === 'Space') press('jump', true); if (e.code === 'KeyG' && !e.repeat) press('nade', true); if (e.code === 'KeyR') press('reload', true); if (e.code === 'KeyV') press('melee', true); if (e.code === 'KeyE' || e.code === 'KeyF') press('use', true); if ((e.code === 'KeyX' || e.code === 'Digit1' || e.code === 'Digit2') && !e.repeat) press('swap', true); if (e.code === 'ControlLeft' || e.code === 'KeyQ' || e.code === 'KeyZ') press('crouch', true); if (e.code === 'KeyC') { P.set.view = P.set.view === 'fp' ? 'tp' : 'fp'; save(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
 addEventListener('keyup', (e) => { IN.keys[e.code] = false; if (mode === 'play' && e.code === 'KeyG') press('nade', false); });
-canvas.addEventListener('mousedown', (e) => { AU.init(); if (mode !== 'play' || isTouch) return; if (!IN.locked) { canvas.requestPointerLock?.(); return; } if (e.button === 0) IN.fire = true; if (e.button === 2) IN.ads = true; });
-addEventListener('mouseup', (e) => { if (e.button === 2) IN.ads = false; if (e.button === 0 && !isTouch) IN.fire = false; });
+// PC: click to capture the mouse (like any PC shooter). If the browser refuses (some embedded viewers do),
+// you can still play: clicks fire straight away and you look by holding a mouse button and dragging.
+canvas.addEventListener('mousedown', (e) => {
+  AU.init(); setInput(false); if (mode !== 'play') return; try { window.focus(); } catch (er) {}
+  if (!IN.locked && !IN.noLock) { try { const r = canvas.requestPointerLock?.(); if (r && r.catch) r.catch(() => { IN.noLock = true; }); } catch (er) { IN.noLock = true; } }
+  if (e.button === 0) IN.fire = true; if (e.button === 2) IN.ads = true; IN.drag = true;
+});
+document.addEventListener('pointerlockerror', () => { IN.noLock = true; if (mode === 'play') toast('Mouse capture blocked here: hold a mouse button and drag to look', 3); });
+addEventListener('mouseup', (e) => { if (e.button === 2) IN.ads = false; if (e.button === 0 && !isTouch) IN.fire = false; if (!e.buttons) IN.drag = false; });
 addEventListener('wheel', (e) => { if (mode === 'play' && G && Math.abs(e.deltaY) > 20) press('swap', true); }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
-document.addEventListener('pointerlockchange', () => { IN.locked = document.pointerLockElement === canvas; });
-addEventListener('mousemove', (e) => { if (IN.locked && mode === 'play') { IN.lookDX += e.movementX * 0.6; IN.lookDY += e.movementY * 0.6; } });
+document.addEventListener('pointerlockchange', () => { const was = IN.locked; IN.locked = document.pointerLockElement === canvas; if (was && !IN.locked && mode === 'play' && !isTouch) pause(); });
+addEventListener('mousemove', (e) => { if (mode === 'play' && !isTouch && (IN.locked || (IN.drag && e.buttons))) { IN.lookDX += e.movementX * 0.6; IN.lookDY += e.movementY * 0.6; } });
 
 // ------------------------------------------------------------ player update + camera
 const camState = { pos: new THREE.Vector3(), aim: new THREE.Vector3() };
@@ -1056,7 +1070,7 @@ function updatePlayer(dt) {
   if (p.w.scoped) G.scoped = wantAds && G.adsK > 0.6; else G.scoped = false;
   if (!p.alive || p.down || p.anim) return;
   let jx = IN.jx, jy = IN.jy;
-  if (IN.keys.KeyW) jy = 1; if (IN.keys.KeyS) jy = -1; if (IN.keys.KeyA) jx = -1; if (IN.keys.KeyD) jx = 1;
+  if (IN.keys.KeyW || IN.keys.ArrowUp) jy = 1; if (IN.keys.KeyS || IN.keys.ArrowDown) jy = -1; if (IN.keys.KeyA || IN.keys.ArrowLeft) jx = -1; if (IN.keys.KeyD || IN.keys.ArrowRight) jx = 1;
   const L = Math.hypot(jx, jy); if (L > 1) { jx /= L; jy /= L; } if (L < 0.12) { jx = jy = 0; }
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = -fz, rz = fx; // right = (-cos, sin)
   moveMan(p, fx * jy + rx * jx, fz * jy + rz * jx, dt);
@@ -1590,7 +1604,7 @@ function howMenu() {
     ['AIM', 'Tap to raise your sights. FIRE becomes SHOOT: drag to aim, let go to fire'], ['NADE', 'Hold to see the arc, let go to throw'], ['SWAP', 'Switch between your two guns'], ['TAKE', 'Shows next to a gun on the floor: swap it for the one in your hands'], ['CROUCH', 'Tap to crouch, double tap to go prone'],
     ['JUMP', 'Jump, or stand up from crouch or prone'], ['SMACK', 'Rifle-butt anyone close'], ['GET IN', 'Appears next to jeeps, tanks and planes'], ['VIEW', 'First or third person'], ['Minimap', 'Hold it to open the big map'],
   ] : [
-    ['WASD', 'Move'], ['Mouse', 'Look (click the game first)'], ['Left click', 'Fire'], ['Right click', 'Hold to aim down sights'], ['G', 'Hold to aim a grenade, release to throw'], ['Q / Ctrl', 'Crouch, double tap for prone'],
+    ['WASD / arrows', 'Move'], ['Mouse', 'Look (click the game to capture the mouse; Esc frees it and pauses)'], ['Left click', 'Fire'], ['Right click', 'Hold to aim down sights'], ['G', 'Hold to aim a grenade, release to throw'], ['Q / Z / Ctrl', 'Crouch, double tap for prone'],
     ['Space', 'Jump or stand up'], ['V', 'Smack'], ['E', 'Get in or out of vehicles, or take a gun off the floor'], ['X / 1 / 2 / wheel', 'Swap guns'], ['R', 'Reload'], ['C', 'First or third person'], ['M', 'Big map'], ['P', 'Pause'],
   ];
   menu('HOW TO PLAY', `<div class="how">${rows.map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('')}</div>
