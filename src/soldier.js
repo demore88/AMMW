@@ -115,6 +115,28 @@ function weapon(k, cls) {
     k.add(rbox(0.03, 0.09, 0.045, 0.01), V(0.06, -0.15, 0.14), [0.3, 0, 0], null, 'black'); k.add(rbox(0.028, 0.08, 0.04, 0.01), V(0.06, -0.15, 0.34), [0.2, 0, 0], null, 'black');
     return { muzzle: V(0.06, -0.1, 0.6), grips: [V(0.06, -0.13, 0.14), V(0.06, -0.12, 0.34)] };
   }
+  if (cls === 'pistol') {
+    // a chunky service pistol: slide, frame, grip, trigger guard, iron sights
+    k.add(rbox(0.034, 0.04, 0.2, 0.008), V(0.08, 0.03, 0.2), null, null, 'metal');                                  // slide
+    k.add(rbox(0.03, 0.03, 0.17, 0.008), V(0.08, 0.0, 0.19), null, null, 'black');                                  // frame
+    k.add(rbox(0.032, 0.11, 0.05, 0.01), V(0.08, -0.06, 0.12), [-0.25, 0, 0], null, 'black');                       // grip
+    k.add(new THREE.TorusGeometry(0.018, 0.004, 5, 10, Math.PI), V(0.08, -0.018, 0.17), [0, Math.PI / 2, Math.PI], null, 'black');
+    k.add(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 8).rotateX(Math.PI / 2), V(0.08, 0.03, 0.31), null, null, 'metal');
+    k.add(new THREE.BoxGeometry(0.006, 0.012, 0.008), V(0.08, 0.056, 0.29), null, null, 'black');                   // front sight
+    for (const s of [-1, 1]) k.add(new THREE.BoxGeometry(0.006, 0.012, 0.008), V(0.08 + s * 0.008, 0.056, 0.12), null, null, 'black'); // rear notch
+    return { muzzle: V(0.08, 0.03, 0.33), grips: [V(0.08, -0.06, 0.12), V(0.08, -0.07, 0.15)] };
+  }
+  if (cls === 'shotgun') {
+    // pump-action scattergun: stock, receiver, long tube magazine under the barrel, pump grip
+    k.add(rbox(0.042, 0.075, 0.18, 0.014), V(0.08, -0.035, -0.07), [0.08, 0, 0], null, 'wood');                    // stock
+    k.add(rbox(0.048, 0.065, 0.2, 0.01), V(0.08, 0.0, 0.08), null, null, 'metal');                                   // receiver
+    const bar = new THREE.CylinderGeometry(0.017, 0.017, 0.5, 12); bar.rotateX(Math.PI / 2); k.add(bar, V(0.08, 0.016, 0.42), null, null, 'metal');
+    const tube = new THREE.CylinderGeometry(0.014, 0.014, 0.42, 10); tube.rotateX(Math.PI / 2); k.add(tube, V(0.08, -0.018, 0.38), null, null, 'metal');
+    k.add(rbox(0.05, 0.045, 0.13, 0.012), V(0.08, -0.02, 0.36), null, null, 'wood');                                // pump
+    k.add(rbox(0.03, 0.07, 0.035, 0.008), V(0.08, -0.06, 0.02), [-0.3, 0, 0], null, 'black');                       // pistol grip
+    k.add(new THREE.SphereGeometry(0.007, 6, 5), V(0.08, 0.037, 0.66), null, null, 'metal');                         // bead sight
+    return { muzzle: V(0.08, 0.016, 0.68), grips: [V(0.08, -0.05, 0.03), V(0.08, -0.04, 0.36)] };
+  }
   const long = cls === 'sniper', L = long ? 0.74 : 0.52;
   // a modern carbine / marksman rifle: stock, receiver, rail, magazine, handguard, barrel
   k.add(rbox(0.04, 0.07, 0.16, 0.012), V(0.08, -0.03, -0.06), [0.05, 0, 0], null, 'black');                    // stock
@@ -139,6 +161,7 @@ function mirrorX(g) {
 }
 const GUN_OFF = V(0.03, -0.01, 0.13);
 function placedWeapon(k, cls) { const wk = new Kit(); const w = weapon(wk, cls); const g = wk.merge(); g.translate(GUN_OFF.x, GUN_OFF.y, GUN_OFF.z); k.list.push(g); return { muzzle: w.muzzle.clone().add(GUN_OFF), grips: w.grips.map((v) => v.clone().add(GUN_OFF)) }; }
+export function buildWeaponGeometry(cls) { const k = new Kit(); weapon(k, cls); const g = mirrorX(k.merge()); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()); g.translate(-c.x, -c.y, -c.z); return g; }
 export function buildBackGeometry(cls) { const k = new Kit(); weapon(k, cls); const g = mirrorX(k.merge()); g.rotateX(-Math.PI / 2 + 0.15); g.rotateZ(0.7); g.translate(0, 0.2, -0.15); return g; }
 export function buildFreeArms() { const k = new Kit(); arm(k, SH.r, V(0.11, -0.12, 0.25), V(0.6, -0.6, -0.1)); arm(k, SH.l, V(-0.11, -0.12, 0.25), V(-0.6, -0.6, -0.1)); return mirrorX(k.merge()); }
 export function buildAimGeometry(cls) { const k = new Kit(); const w = placedWeapon(k, cls); arm(k, SH.r, w.grips[0], POLE.r); arm(k, SH.l, w.grips[1], POLE.l); return { geo: mirrorX(k.merge()), muzzle: w.muzzle.clone().setX(-w.muzzle.x) }; }
